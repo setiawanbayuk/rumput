@@ -1940,6 +1940,15 @@ class SuratAdminController extends Controller
                     }
                 }
 
+                if (
+                    $surat->jenis_surat === 'suket'
+                    && in_array(strtolower(trim((string) $surat->peruntukan)), ['lainnya', 'lainya'], true)
+                ) {
+                    $peruntukan = $this->formatSuketLainnyaPeruntukan($surat->peruntukan, $variableData);
+                    $data['surat_peruntukan'] = $peruntukan;
+                    $data['peruntukan'] = $peruntukan;
+                }
+
                 if ($surat->jenis_surat === 'sktm') {
                     // Variable DOCX lama tidak boleh menimpa hasil teks Keperluan Lainnya.
                     $data['surat_peruntukan'] = $this->formatSktmPeruntukan($surat->peruntukan, $variableData);
@@ -2038,7 +2047,9 @@ class SuratAdminController extends Controller
 
         $boroSuffix = $surat->jenis_surat === 'skboro' ? '_BORO_PENGIKUT_TABLE_V5_SPACING_RELATION' : '';
         // Revisi placeholder TTE dan alamat RT/RW harus membatalkan cache PDF lama.
-        $suffix = ($manualSignature ? '_BASAH_ONLY_MENGETAHUI_V4_PEMOHON_FIX' : '') . $boroSuffix . '_TTE_RTRW_V2' . ($surat->jenis_surat === 'sktm' ? '_SKTM_PERUNTUKAN_V3' : '');
+        $suffix = ($manualSignature ? '_BASAH_ONLY_MENGETAHUI_V4_PEMOHON_FIX' : '') . $boroSuffix . '_TTE_RTRW_V2'
+            . ($surat->jenis_surat === 'sktm' ? '_SKTM_PERUNTUKAN_V3' : '')
+            . ($surat->jenis_surat === 'suket' ? '_SUKET_PERUNTUKAN_V1' : '');
         $outputPdf = hash('sha256', strtoupper($surat->jenis_surat) . '_' . $surat->id . $suffix);
         $pdfPath = $surat->jenis_surat === 'skboro'
             ? $this->generatePdfTable($data, $templateFile, $outputPdf)
@@ -2060,7 +2071,9 @@ class SuratAdminController extends Controller
                 }
 
                 $boroSuffix = $surat->jenis_surat === 'skboro' ? '_BORO_PENGIKUT_TABLE_V5_SPACING_RELATION' : '';
-                $suffix = $boroSuffix . '_TTE_RTRW_V2' . ($surat->jenis_surat === 'sktm' ? '_SKTM_PERUNTUKAN_V3' : '');
+                $suffix = $boroSuffix . '_TTE_RTRW_V2'
+                    . ($surat->jenis_surat === 'sktm' ? '_SKTM_PERUNTUKAN_V3' : '')
+                    . ($surat->jenis_surat === 'suket' ? '_SUKET_PERUNTUKAN_V1' : '');
                 $outputPdf = hash('sha256', strtoupper($surat->jenis_surat) . '_' . $surat->id . $suffix);
 
                 $candidates = [

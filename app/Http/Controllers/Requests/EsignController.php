@@ -1114,6 +1114,14 @@ class EsignController extends Controller
             }
         }
 
+        if (
+            strtolower((string) $surat->jenis_surat) === 'suket'
+            && in_array(strtolower(trim((string) $surat->peruntukan)), ['lainnya', 'lainya'], true)
+        ) {
+            $peruntukan = $this->formatSuketLainnyaPeruntukan($surat->peruntukan, $variableData);
+            $data['surat_peruntukan'] = $peruntukan;
+            $data['peruntukan'] = $peruntukan;
+        }
 
         if (strtolower((string) $surat->jenis_surat) === 'sktm') {
             // SKTM sekolah/perorangan: sumber keperluan Lainnya adalah input

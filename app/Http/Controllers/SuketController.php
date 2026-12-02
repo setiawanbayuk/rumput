@@ -737,6 +737,14 @@ class SuketController extends Controller
         } else {
             $templateFile = public_path('templates/SUKET.docx');
         }
+        if (in_array(strtolower(trim((string) $surat->peruntukan)), ['lainnya', 'lainya'], true)) {
+            $peruntukan = $this->formatSuketLainnyaPeruntukan(
+                $surat->peruntukan,
+                isset($var) && is_array($var) ? $var : []
+            );
+            $data['surat_peruntukan'] = $peruntukan;
+            $data['peruntukan'] = $peruntukan;
+        }
         $outputPdf = hash('sha256', 'SUKET_' . $id);
         // Generate PDF dari template
         $data['surat_alamat'] = $this->formatResidentAddress($penduduk);

@@ -77,6 +77,26 @@ trait GeneratePDF
         return 'Pengajuan ' . ucwords($tujuan);
     }
 
+    protected function formatSuketLainnyaPeruntukan(?string $peruntukan, array $variableData): string
+    {
+        $selected = trim((string) ($peruntukan ?? ''));
+        if (!in_array(strtolower($selected), ['lainnya', 'lainya'], true)) {
+            return $selected;
+        }
+
+        $tujuan = trim((string) ($variableData['keperluan_lainnya'] ?? ''));
+        if ($tujuan !== '') {
+            return $tujuan;
+        }
+
+        $stored = trim((string) ($variableData['surat_peruntukan'] ?? ''));
+        if ($stored !== '' && !in_array(strtolower($stored), ['lainnya', 'lainya', 'pengajuan lainnya', 'pengajuan lainya'], true)) {
+            return $stored;
+        }
+
+        return $selected;
+    }
+
     protected function buildQrImage(string $link): ?string
     {
         $code = time().'_'.uniqid();
