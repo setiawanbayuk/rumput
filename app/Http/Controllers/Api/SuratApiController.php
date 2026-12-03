@@ -20,22 +20,36 @@ class SuratApiController extends Controller
 {
     protected function masterJenisCollection()
     {
-        $columns = ['id', 'name', 'jenis'];
+        // Database E-SUKET menggunakan `nama` untuk jenis_surats;
+        // versi lain mungkin masih memakai `name` dan/atau `jenis`.
+        // Pilih kolom yang benar-benar ada agar API tidak menghasilkan SQL 1054.
+        $available = Schema::getColumnListing('jenis_surats');
+        $namaColumn = in_array('nama', $available, true)
+            ? 'nama'
+            : (in_array('name', $available, true) ? 'name' : null);
+
+        $columns = ['id'];
+        if ($namaColumn !== null) {
+            $columns[] = $namaColumn;
+        }
+        if (in_array('jenis', $available, true)) {
+            $columns[] = 'jenis';
+        }
         foreach (['assets', 'detail', 'persyaratan', 'is_active'] as $optionalColumn) {
-            if (Schema::hasColumn('jenis_surats', $optionalColumn)) {
+            if (in_array($optionalColumn, $available, true)) {
                 $columns[] = $optionalColumn;
             }
         }
 
         $query = JenisSurat::query()->orderBy('id');
 
-        if (Schema::hasColumn('jenis_surats', 'is_active')) {
+        if (in_array('is_active', $available, true)) {
             $query->where('is_active', 1);
         }
 
-        return $query->get($columns)->map(function ($item) {
-            $nama = trim((string) $item->name);
-            $jenis = trim((string) $item->jenis);
+        return $query->get($columns)->map(function ($item) use ($namaColumn) {
+            $nama = trim((string) ($namaColumn !== null ? $item->getAttribute($namaColumn) : ''));
+            $jenis = trim((string) $item->getAttribute('jenis'));
             $jenis = $jenis !== '' ? strtolower($jenis) : $this->deriveJenisFromNama($nama, (int) $item->id);
 
             return [
@@ -735,6 +749,32 @@ class SuratApiController extends Controller
 	}
 
 
+    /**
+     * Validasi upload dari aplikasi warga / Postman.
+     * Kirim banyak file dengan nama multipart: bukti_pendukung[].
+     * Tetap menerima pengantar tunggal dari versi mobile lama.
+     */
+    protected function validasiBuktiPendukungWarga(Request $request, bool $wajib): void
+    {
+        if ($wajib && !$request->hasFile('bukti_pendukung') && !$request->hasFile('pengantar')) {
+            throw ValidationException::withMessages([
+                'bukti_pendukung' => 'Bukti Pendukung wajib diunggah minimal 1 file JPG, PNG, atau PDF.',
+            ]);
+        }
+
+        $request->validate([
+            'bukti_pendukung' => ['sometimes', 'array', 'min:1', 'max:20'],
+            'bukti_pendukung.*' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,bmp,pdf', 'max:5120'],
+            'pengantar' => ['sometimes', 'file', 'mimes:jpg,jpeg,png,webp,bmp,pdf', 'max:5120'],
+        ], [
+            'bukti_pendukung.array' => 'Gunakan multipart/form-data dengan nama field bukti_pendukung[] untuk setiap berkas.',
+            'bukti_pendukung.max' => 'Maksimal 20 Bukti Pendukung untuk satu pengiriman.',
+            'bukti_pendukung.*.mimes' => 'Bukti Pendukung harus berupa JPG, PNG, WEBP, BMP, atau PDF.',
+            'bukti_pendukung.*.max' => 'Setiap Bukti Pendukung maksimal 5 MB.',
+            'pengantar.mimes' => 'Bukti Pendukung lama harus berupa JPG, PNG, WEBP, BMP, atau PDF.',
+        ]);
+    }
+
     public function store(Request $request)
     {
         $pengajuanId = $this->getPengajuanIdFromRequest($request);
@@ -753,11 +793,15 @@ class SuratApiController extends Controller
             'jenis_surat' => $resolvedJenis,
         ]);
 
+        // Validasi wajib dan multi-file independen dari adapter pengantar legacy.
+        $this->validasiBuktiPendukungWarga($request, true);
+
         $request->validate([
             'jenis_surat' => ['required', 'string', Rule::in($allowedJenis)],
             'nik' => ['required', 'digits:16'],
             'peruntukan' => ['required', 'string', 'max:255'],
-            'pengantar' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,bmp,pdf', 'max:5120'],
+            // File diatur oleh validasi Bukti Pendukung di atas.
+            // pengantar lama tetap didukung sebagai input kompatibilitas.
         ]);
 
         $fileUrl = null;
@@ -886,6 +930,11 @@ class SuratApiController extends Controller
                 'message' => 'Pengajuan ini tidak sedang dalam status ditolak, sehingga tidak dapat direvisi dari mobile.',
             ], 422);
         }
+
+        // Revisi boleh tanpa upload ulang jika bukti sebelumnya masih tersimpan.
+        // Jika belum ada bukti sama sekali, wajib menambahkan sedikitnya satu berkas.
+        $sudahAdaBukti = filled($surat->pengantar) || $surat->buktiPendukung()->exists();
+        $this->validasiBuktiPendukungWarga($request, !$sudahAdaBukti);
 
         $fileUrl = null;
 
@@ -1348,9 +1397,7 @@ class SuratApiController extends Controller
         // Tahapan tetap lengkap. Tidak menggabungkan Admin, Sekkel, Lurah,
         // ataupun Sekcam/Camat untuk SKTM.
         $steps = $isSktm
-            ? (!empty($variable['alur_admin_kecamatan'])
-                ? ['Pengajuan', 'Operator/Admin Kelurahan', 'Sekkel', 'Lurah', 'Admin Kecamatan', 'Sekcam', 'Camat', 'Selesai']
-                : ['Pengajuan', 'Operator/Admin Kelurahan', 'Sekkel', 'Lurah', 'Sekcam', 'Camat', 'Selesai'])
+            ? ['Pengajuan', 'Operator/Admin Kelurahan', 'Sekkel', 'Lurah', 'Sekcam', 'Camat', 'Selesai']
             : ['Pengajuan', 'Operator/Admin Kelurahan', 'Sekkel', 'Lurah', 'Selesai'];
 
         $currentTracking = $this->detailedTrackingStageForStatus($currentStatus, $isSktm, $isManual)
@@ -1394,7 +1441,6 @@ class SuratApiController extends Controller
             7 => $isManual ? 'Lurah' : 'Dihapus',
             8 => $isSktm ? 'Camat' : ($isManual ? 'Selesai' : null),
             11 => $isSktm ? 'Sekcam' : null,
-            12 => $isSktm ? 'Admin Kecamatan' : null,
             default => null,
         };
     }
@@ -1798,7 +1844,6 @@ class SuratApiController extends Controller
                 $status === 2 => 1,
                 in_array($status, [3, 4], true) => 2,
                 $status === 11 => 3,
-                $status === 12 => 3,
                 $status === 8 => 4,
                 in_array($status, [5, 9], true) => 5,
                 default => 0,
@@ -1905,7 +1950,6 @@ class SuratApiController extends Controller
             if ($status === 9 || $status === 5) {
                 return 'Selesai';
             }
-            if ($status === 12) return 'Admin Kecamatan';
             if (in_array($status, [11, 8], true)) {
                 return 'Sekcam';
             }

@@ -1,0 +1,253 @@
+{
+  "info": {
+    "name": "ESUKET - API Warga Bukti Pendukung Multi (PATCH 2026-12-03)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Koleksi tambahan non-destruktif untuk pengajuan dan revisi warga dengan Bukti Pendukung wajib multi JPG/PNG/PDF. Menggunakan endpoint API yang sudah ada."
+  },
+  "item": [
+    {
+      "name": "POST Insert Surat Warga — Bukti Pendukung Wajib Multi",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{api-key}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{local}}/api/surat/store",
+        "description": "Body > form-data. Beri nama sama bukti_pendukung[] berulang untuk setiap file. Jangan kirim JSON atau atur Content-Type multipart secara manual; Postman akan menyetel boundary otomatis.",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "jenis_surat",
+              "value": "suket",
+              "type": "text",
+              "description": "Bisa diganti skbn, sktm, skdom, skhsl, skusaha, skboro, skkelahiran, skkematian"
+            },
+            {
+              "key": "nik",
+              "value": "{{nik_warga}}",
+              "type": "text",
+              "description": ""
+            },
+            {
+              "key": "peruntukan",
+              "value": "Keperluan administrasi",
+              "type": "text",
+              "description": ""
+            },
+            {
+              "key": "keterangan",
+              "value": "Permohonan surat",
+              "type": "text",
+              "description": ""
+            },
+            {
+              "key": "bukti_pendukung[]",
+              "type": "file",
+              "src": "",
+              "description": "WAJIB: klik Select Files dan pilih JPG/PNG/PDF"
+            },
+            {
+              "key": "bukti_pendukung[]",
+              "type": "file",
+              "src": "",
+              "description": "OPSIONAL: pilih lampiran tambahan, tambah baris ini untuk file berikutnya"
+            }
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const response = pm.response.json();",
+              "pm.test('Insert berhasil HTTP 201', () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201 && response.data) {",
+              "  pm.environment.set('pengajuan_id', String(response.data.pengajuan_id || response.data.id));",
+              "}",
+              "if (pm.response.code === 422) console.warn('Periksa validasi file / isi form:', response.errors);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST Revisi Ditolak — Tambah Bukti Pendukung Multi",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{api-key}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{local}}/api/surat/{{pengajuan_id}}/revisi",
+        "description": "Hanya untuk surat warga yang ditolak. Upload baru opsional bila bukti lama masih ada, jika ingin menambah gunakan bukti_pendukung[]; berkas lama tetap disimpan. Isi jenis_surat, nik, peruntukan sesuai data surat.",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "jenis_surat",
+              "value": "suket",
+              "type": "text",
+              "description": ""
+            },
+            {
+              "key": "nik",
+              "value": "{{nik_warga}}",
+              "type": "text",
+              "description": ""
+            },
+            {
+              "key": "peruntukan",
+              "value": "Keperluan administrasi",
+              "type": "text",
+              "description": ""
+            },
+            {
+              "key": "bukti_pendukung[]",
+              "type": "file",
+              "src": "",
+              "description": "Tambahan file 1"
+            },
+            {
+              "key": "bukti_pendukung[]",
+              "type": "file",
+              "src": "",
+              "description": "Tambahan file 2 (opsional)"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "GET Daftar Bukti Pendukung Surat",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{api-key}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{local}}/api/surat/{{pengajuan_id}}/bukti-pendukung",
+        "description": "Berisi jumlah lampiran, nama, URL download/view dan metadata. Gunakan Bearer token warga yang mempunyai surat."
+      },
+      "response": []
+    },
+    {
+      "name": "GET File Bukti Pendukung",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{api-key}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{local}}/api/surat/{{pengajuan_id}}/bukti-pendukung/{{bukti_id}}",
+        "description": "Ambil bukti dengan ID dari GET daftar. Memerlukan Authorization Bearer token. Jika legacy=true, gunakan URL yang disediakan oleh daftar."
+      },
+      "response": []
+    },
+    {
+      "name": "GET Konfigurasi Form",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{api-key}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{local}}/api/surat/form-config?jenis_surat=suket",
+        "description": "Perhatikan field bukti_pendukung: required=true dan multiple=true. HTTP Bearer token diperlukan."
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "local",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "api-key",
+      "value": ""
+    },
+    {
+      "key": "nik_warga",
+      "value": ""
+    },
+    {
+      "key": "pengajuan_id",
+      "value": ""
+    },
+    {
+      "key": "bukti_id",
+      "value": ""
+    }
+  ]
+}

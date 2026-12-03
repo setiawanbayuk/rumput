@@ -1,5 +1,5 @@
 $kind: http-request
-description: "Request universal DINAMIS: ganti jenis_surat pada environment; Pre-request Script otomatis memilih contoh variable JSON sesuai jenis. Body dipisahkan menjadi field utama dan variable. File pengantar wajib diseleksi manual."
+description: "Request universal DINAMIS: ganti jenis_surat pada environment; Pre-request Script otomatis memilih contoh variable JSON sesuai jenis. Body dipisahkan menjadi field utama dan variable. Bukti Pendukung wajib minimal 1 berkas dan dapat dipilih banyak sekaligus dengan field bukti_pendukung[]."
 url: "{{local}}/api/surat/store"
 method: POST
 headers:
@@ -22,9 +22,13 @@ body:
       value: "{{variable_surat}}"
       description: Otomatis disusun oleh Pre-request Script dari jenis_surat. Berisi field tambahan (tidak mengandung nik/peruntukan).
     - type: file
-      key: pengantar
+      key: bukti_pendukung[]
       src: []
-      description: File asli JPG/JPEG/PNG <= 2 MiB, HARUS DIPILIH di Postman.
+      description: Wajib pilih file pertama (JPG/JPEG/PNG/PDF, maksimal 5 MB)
+    - type: file
+      key: bukti_pendukung[]
+      src: []
+      description: Tambahkan file kedua dan seterusnya jika ada (maksimal 20 file, masing-masing 5 MB)
 scripts:
   - type: beforeRequest
     code: |

@@ -1,5 +1,5 @@
 $kind: http-request
-description: Body multipart lengkap untuk skdom. Pengantar sebagai File; field tambahan dikirim flat dan disimpan sebagai variable JSON oleh backend.
+description: Body multipart lengkap untuk skdom. Bukti Pendukung wajib (JPG/PNG/PDF), multi-file; field tambahan dikirim flat dan disimpan sebagai variable JSON oleh backend.
 url: "{{local}}/api/surat/store"
 method: POST
 headers:
@@ -26,9 +26,13 @@ body:
       key: alamat_domisili
       value: Alamat domisili lengkap sesuai pengajuan
     - type: file
-      key: pengantar
+      key: bukti_pendukung[]
       src: []
-      description: PILIH ULANG JPG/JPEG/PNG asli, <= 2 MiB (wajib). Jangan gunakan path file lama.
+      description: Wajib pilih file pertama (JPG/JPEG/PNG/PDF, maksimal 5 MB)
+    - type: file
+      key: bukti_pendukung[]
+      src: []
+      description: Tambahkan file kedua dan seterusnya jika ada (maksimal 20 file, masing-masing 5 MB)
 scripts:
   - type: afterResponse
     code: |-
