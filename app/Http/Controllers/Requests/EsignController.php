@@ -1148,6 +1148,14 @@ class EsignController extends Controller
             }
         }
 
+        if (
+            strtolower((string) $surat->jenis_surat) === 'suket'
+            && in_array(strtolower(trim((string) $surat->peruntukan)), ['lainnya', 'lainya'], true)
+        ) {
+            $peruntukan = $this->formatSuketLainnyaPeruntukan($surat->peruntukan, $variableData);
+            $data['surat_peruntukan'] = $peruntukan;
+            $data['peruntukan'] = $peruntukan;
+        }
 
         // Preview surat non-SKTM sudah menggunakan buildAutoSuratMeta(), tetapi
         // sebelumnya PDF yang disiapkan untuk TTE Lurah memakai peruntukan mentah
