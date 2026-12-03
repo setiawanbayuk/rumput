@@ -1547,12 +1547,13 @@
                                 <div class="col-md-3">
                                     <label class="small fw-bold text-muted">Filter Status Surat</label>
                                     <select id="filterStatus" class="form-select form-select-sm shadow-sm">
-                                        <option value="" data-key="default" data-label="Belum Diproses">Belum Diproses ({{ $statusCounts['default'] ?? 0 }})</option>
-                                        <option value="to_sekkel" data-key="to_sekkel" data-label="Sudah Naik ke Sekkel">Sudah Naik ke Sekkel ({{ $statusCounts['to_sekkel'] ?? 0 }})</option>
-                                        <option value="to_lurah" data-key="to_lurah" data-label="Sudah Naik ke Lurah">Sudah Naik ke Lurah ({{ $statusCounts['to_lurah'] ?? 0 }})</option>
-                                        <option value="sktm_wait_sekcam" data-key="sktm_wait_sekcam" data-label="SKTM Belum Naik ke Sekcam">SKTM Belum Naik ke Sekcam ({{ $statusCounts['sktm_wait_sekcam'] ?? 0 }})</option>
-                                        <option value="to_sekcam" data-key="to_sekcam" data-label="Sudah Naik ke Sekcam">Sudah Naik ke Sekcam ({{ $statusCounts['to_sekcam'] ?? 0 }})</option>
-                                        <option value="to_camat" data-key="to_camat" data-label="Sudah Naik ke Camat">Sudah Naik ke Camat ({{ $statusCounts['to_camat'] ?? 0 }})</option>
+                                        <option value="" data-key="default" data-label="Di Pelayanan Kelurahan (Baru/Revisi)">Di Pelayanan Kelurahan (Baru/Revisi) ({{ $statusCounts['default'] ?? 0 }})</option>
+                                        <option value="to_sekkel" data-key="to_sekkel" data-label="Di Sekkel">Di Sekkel ({{ $statusCounts['to_sekkel'] ?? 0 }})</option>
+                                        <option value="to_lurah" data-key="to_lurah" data-label="Di Lurah">Di Lurah ({{ $statusCounts['to_lurah'] ?? 0 }})</option>
+                                        <option value="sktm_wait_sekcam" data-key="sktm_wait_sekcam" data-label="SKTM di Lurah - TTE Selesai">SKTM di Lurah - TTE Selesai ({{ $statusCounts['sktm_wait_sekcam'] ?? 0 }})</option>
+                                        <option value="to_admin_kecamatan" data-key="to_admin_kecamatan" data-label="SKTM di Admin Kecamatan">SKTM di Admin Kecamatan ({{ $statusCounts['to_admin_kecamatan'] ?? 0 }})</option>
+                                        <option value="to_sekcam" data-key="to_sekcam" data-label="SKTM di Sekcam">SKTM di Sekcam ({{ $statusCounts['to_sekcam'] ?? 0 }})</option>
+                                        <option value="to_camat" data-key="to_camat" data-label="SKTM di Camat">SKTM di Camat ({{ $statusCounts['to_camat'] ?? 0 }})</option>
                                         <option value="manual_pending" data-key="manual_pending" data-label="TTD Basah - Belum Upload Bukti">TTD Basah - Belum Upload Bukti ({{ $statusCounts['manual_pending'] ?? 0 }})</option>
                                         <option value="rejected" data-key="rejected" data-label="Surat Ditolak">Surat Ditolak ({{ $statusCounts['rejected'] ?? 0 }})</option>
                                         <option value="approved" data-key="approved" data-label="Surat Disetujui">Surat Disetujui ({{ $statusCounts['approved'] ?? 0 }})</option>
@@ -1591,7 +1592,7 @@
         <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
         <script src="https://cdn.datatables.net/2.0.7/js/dataTables.js"></script>
         <script src="https://cdn.datatables.net/2.0.7/js/dataTables.bootstrap5.js"></script>
-        <script src="{{ asset('assets/js/actions.js') }}?v=20261127-bukti-preview"></script>
+        <script src="{{ asset('assets/js/actions.js') }}?v=20261203-riwayat-nama-petugas"></script>
 
         <script type="text/javascript">
             $(function() {
@@ -1883,6 +1884,9 @@
                             setFilterOptionCount('default', counts.default || 0);
                             setFilterOptionCount('to_sekkel', counts.to_sekkel || 0);
                             setFilterOptionCount('to_lurah', counts.to_lurah || 0);
+                            setFilterOptionCount('sktm_wait_sekcam', counts.sktm_wait_sekcam || 0);
+                            setFilterOptionCount('to_admin_kecamatan', counts.to_admin_kecamatan || 0);
+                            setFilterOptionCount('to_sekcam', counts.to_sekcam || 0);
                             setFilterOptionCount('to_camat', counts.to_camat || 0);
                             setFilterOptionCount('manual_pending', counts.manual_pending || 0);
                             setFilterOptionCount('rejected', counts.rejected || 0);

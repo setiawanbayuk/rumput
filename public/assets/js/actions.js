@@ -173,9 +173,144 @@
     });
 })();
 
+// Riwayat revisi: tampilkan hanya CATATAN BARU dari petugas yang meminta revisi.
+// Penerusan berjenjang tanpa tambahan tetap tersimpan di server untuk audit/alur,
+// tetapi tidak membuat item baru di riwayat revisi yang dibaca petugas.
+function esuketCatatanRevisionEntries(items) {
+    if (!Array.isArray(items)) return [];
+    return items.filter(function (item) {
+        if (!item || typeof item !== "object") return false;
+        const forwarded = item.diteruskan_tanpa_catatan === true ||
+            item.diteruskan_tanpa_catatan === 1 ||
+            item.diteruskan_tanpa_catatan === "1";
+        return !forwarded && String(item.catatan == null ? "" : item.catatan).trim() !== "";
+    });
+}
+
+function esuketRevisiRoleMeta(roleId) {
+    const meta = {
+        1: { nama: "Admin Kelurahan", area: "Kelurahan", color: "#475569", background: "#f1f5f9", border: "#cbd5e1", icon: "ri-user-settings-line" },
+        3: { nama: "Lurah", area: "Kelurahan", color: "#7c3aed", background: "#f5f3ff", border: "#ddd6fe", icon: "ri-government-line" },
+        4: { nama: "Sekkel", area: "Kelurahan", color: "#1d4ed8", background: "#eff6ff", border: "#bfdbfe", icon: "ri-file-list-3-line" },
+        5: { nama: "Camat", area: "Kecamatan", color: "#be123c", background: "#fff1f2", border: "#fecdd3", icon: "ri-award-line" },
+        6: { nama: "Sekcam", area: "Kecamatan", color: "#b45309", background: "#fffbeb", border: "#fde68a", icon: "ri-shield-check-line" },
+        10: { nama: "Admin Kecamatan", area: "Kecamatan", color: "#0f766e", background: "#f0fdfa", border: "#99f6e4", icon: "ri-building-2-line" }
+    };
+    const id = Number(roleId);
+    return meta[id] || { nama: "Petugas" + (Number.isFinite(id) && id > 0 ? " (Role " + id + ")" : ""), area: "E-SUKET", color: "#475569", background: "#f8fafc", border: "#cbd5e1", icon: "ri-chat-1-line" };
+}
+
+function esuketFormatWaktuRevisi(value) {
+    const raw = String(value || "").trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(raw);
+    if (!match) return raw || "Waktu tidak tersedia";
+    const bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const idx = Number(match[2]) - 1;
+    if (idx < 0 || idx > 11) return raw;
+    return Number(match[3]) + " " + bulan[idx] + " " + match[1] + " · " + match[4] + ":" + match[5] + ":" + (match[6] || "00") + " WIB";
+}
+
+function esuketEnsureRevisiHistoryStyles() {
+    if (document.getElementById("esuket-revisi-history-style")) return;
+    const style = document.createElement("style");
+    style.id = "esuket-revisi-history-style";
+    style.textContent = `
+        .esuket-revisi-summary{display:flex;align-items:center;gap:10px;margin-bottom:16px;padding:11px 14px;border-radius:12px;background:#f8fafc;color:#475569;font-size:13px;text-align:left}
+        .esuket-revisi-summary i{font-size:19px;color:#64748b}
+        .esuket-revisi-timeline{position:relative;padding:3px 2px 0 32px;max-height:57vh;overflow-y:auto;text-align:left}
+        .esuket-revisi-timeline::before{content:"";position:absolute;top:16px;bottom:15px;left:13px;width:2px;background:#e2e8f0;border-radius:2px}
+        .esuket-revisi-item{--rev-color:#475569;--rev-bg:#f8fafc;--rev-border:#cbd5e1;position:relative;margin:0 5px 13px 0;padding:14px 15px;border:1px solid var(--rev-border);border-left:3px solid var(--rev-color);border-radius:13px;background:linear-gradient(115deg,var(--rev-bg),#fff 75%);box-shadow:0 3px 12px rgba(15,23,42,.045)}
+        .esuket-revisi-item::before{content:attr(data-urut);position:absolute;left:-32px;top:18px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--rev-color);color:#fff;font-size:12px;font-weight:700;box-shadow:0 0 0 4px #fff;z-index:1}
+        .esuket-revisi-head{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px 12px}
+        .esuket-revisi-actor{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--rev-color)}
+        .esuket-revisi-actor i{font-size:18px;flex-shrink:0}
+        .esuket-revisi-identitas{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+        .esuket-revisi-person{font-size:12px;font-weight:500;line-height:1.35;color:#475569;overflow-wrap:anywhere}
+        .esuket-revisi-time{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#64748b;font-variant-numeric:tabular-nums}
+        .esuket-revisi-level{display:inline-flex;margin-top:7px;padding:3px 8px;border:1px solid var(--rev-border);border-radius:7px;background:var(--rev-bg);color:var(--rev-color);font-weight:600;font-size:11px}
+        .esuket-revisi-note{margin:11px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;color:#334155;font-size:13px}
+        .esuket-revisi-empty{padding:28px 12px;text-align:center;color:#64748b;font-size:13px}
+        @media(max-width:575px){.esuket-revisi-item{padding:12px}.esuket-revisi-time{width:100%}.esuket-revisi-timeline{max-height:59vh}}
+    `;
+    document.head.appendChild(style);
+}
+
 $(document).on("click", ".js-lihat-catatan", function (e) {
     e.preventDefault();
-    Swal.fire({ title: "Catatan Penurunan Surat", text: $(this).attr("data-catatan") || "-", icon: "info", confirmButtonText: "Tutup" });
+    let entries = [];
+    try {
+        entries = JSON.parse($(this).attr("data-riwayat") || "[]");
+    } catch (error) { entries = []; }
+    const revisions = esuketCatatanRevisionEntries(entries);
+    esuketEnsureRevisiHistoryStyles();
+
+    Swal.fire({
+        title: "Riwayat Catatan Revisi",
+        html: '<div class="esuket-revisi-summary"><i class="ri-history-line" aria-hidden="true"></i><span id="esuket-revisi-ringkasan"></span></div><div id="esuket-revisi-list" class="esuket-revisi-timeline" role="list" aria-label="Daftar catatan revisi"></div>',
+        confirmButtonText: "Tutup",
+        width: "min(700px, 96vw)",
+        customClass: { popup: "esuket-revisi-popup" },
+        didOpen: () => {
+            const summary = document.getElementById("esuket-revisi-ringkasan");
+            const list = document.getElementById("esuket-revisi-list");
+            if (!summary || !list) return;
+            summary.textContent = revisions.length + " catatan revisi • hanya catatan baru, tanpa penerusan berulang";
+            if (!revisions.length) {
+                const empty = document.createElement("div");
+                empty.className = "esuket-revisi-empty";
+                empty.textContent = "Belum ada catatan revisi.";
+                list.appendChild(empty);
+                return;
+            }
+            revisions.forEach((item, idx) => {
+                const role = esuketRevisiRoleMeta(item.oleh_role_id);
+                const card = document.createElement("article");
+                card.className = "esuket-revisi-item";
+                card.setAttribute("role", "listitem");
+                card.dataset.urut = String(idx + 1);
+                card.style.setProperty("--rev-color", role.color);
+                card.style.setProperty("--rev-bg", role.background);
+                card.style.setProperty("--rev-border", role.border);
+
+                const head = document.createElement("div");
+                head.className = "esuket-revisi-head";
+                const actor = document.createElement("div");
+                actor.className = "esuket-revisi-actor";
+                const icon = document.createElement("i");
+                icon.className = role.icon;
+                icon.setAttribute("aria-hidden", "true");
+                const identity = document.createElement("span");
+                identity.className = "esuket-revisi-identitas";
+                const name = document.createElement("span");
+                name.textContent = "Revisi " + role.nama;
+                const petugas = document.createElement("span");
+                petugas.className = "esuket-revisi-person";
+                const namaPetugas = String(item.oleh_user_nama || "").trim();
+                petugas.textContent = namaPetugas
+                    ? "Petugas: " + namaPetugas
+                    : "Nama petugas tidak tersedia";
+                identity.append(name, petugas);
+                actor.append(icon, identity);
+                const time = document.createElement("span");
+                time.className = "esuket-revisi-time";
+                const clock = document.createElement("i");
+                clock.className = "ri-time-line";
+                clock.setAttribute("aria-hidden", "true");
+                time.append(clock, document.createTextNode(esuketFormatWaktuRevisi(item.waktu)));
+                head.append(actor, time);
+
+                const level = document.createElement("span");
+                level.className = "esuket-revisi-level";
+                level.textContent = "Tingkat " + role.area;
+                const note = document.createElement("p");
+                note.className = "esuket-revisi-note";
+                // textContent menjaga catatan pengguna tidak menjadi HTML/JS yang dieksekusi.
+                note.textContent = String(item.catatan || "");
+                card.append(head, level, note);
+                list.appendChild(card);
+            });
+        }
+    });
 });
 
 $(document).on("click", ".js-surat-action", function (e) {
@@ -328,14 +463,25 @@ $(document).on("click", ".js-surat-action", function (e) {
     };
 
     const needsNote = action === "turunkan";
+    const canForwardNote = needsNote && btn.attr("data-catatan-opsional") === "1";
     if (needsNote || promptText) {
-        swalConfig.inputLabel = needsNote ? "Catatan perbaikan (wajib)" : promptText;
+        swalConfig.inputLabel = needsNote
+            ? (canForwardNote ? "Catatan tambahan (opsional — revisi atasan tetap diteruskan)" : "Catatan perbaikan (wajib)")
+            : promptText;
         swalConfig.input = "textarea";
-        swalConfig.inputPlaceholder = needsNote ? "Jelaskan dokumen/kelengkapan yang perlu diperbaiki..." : "Tulis alasan penolakan...";
+        swalConfig.inputPlaceholder = needsNote
+            ? (canForwardNote ? "Kosongkan untuk meneruskan catatan atasan, atau isi revisi tambahan..." : "Jelaskan dokumen/kelengkapan yang perlu diperbaiki...")
+            : "Tulis alasan penolakan...";
         swalConfig.inputAttributes = { autocapitalize: "off" };
         swalConfig.preConfirm = (value) => {
-            if ((promptRequired || needsNote) && (!value || String(value).trim().length < (needsNote ? 5 : 1))) {
-                Swal.showValidationMessage(needsNote ? "Catatan penurunan wajib diisi minimal 5 karakter" : "Alasan penolakan wajib diisi");
+            const length = String(value || "").trim().length;
+            if (needsNote && ((length === 0 && !canForwardNote) || (length > 0 && length < 5))) {
+                Swal.showValidationMessage("Catatan baru wajib minimal 5 karakter, kecuali meneruskan catatan atasan.");
+                return false;
+            }
+            if (!needsNote && promptRequired && length < 1) {
+                Swal.showValidationMessage("Alasan penolakan wajib diisi");
+                return false;
             }
             return value;
         };

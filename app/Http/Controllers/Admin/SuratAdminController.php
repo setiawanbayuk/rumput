@@ -48,6 +48,9 @@ class SuratAdminController extends Controller
                 'default' => 0,
                 'to_sekkel' => 0,
                 'to_lurah' => 0,
+                'sktm_wait_sekcam' => 0,
+                'to_admin_kecamatan' => 0,
+                'to_sekcam' => 0,
                 'to_camat' => 0,
                 'manual_pending' => 0,
                 'rejected' => 0,
@@ -61,9 +64,18 @@ class SuratAdminController extends Controller
                 $adminBaseCountQuery = $this->scopeSuratToCurrentUser(SuratPengajuan::query())->whereRaw($manualUploadedEmptyWhere);
 
                 $statusCounts['default']   = (clone $adminBaseCountQuery)->whereIn('status', [0, 1])->whereRaw($notManualPendingWhere)->count();
+                // Hitung berdasar meja pemegang surat SEKARANG, bukan pernah dinaikkan.
+                // Surat yang diturunkan memakai status tujuan saat ini sehingga hanya masuk satu bucket.
                 $statusCounts['to_sekkel'] = (clone $adminBaseCountQuery)->where('status', 2)->count();
                 $statusCounts['to_lurah']  = (clone $adminBaseCountQuery)->where('status', 3)->count();
-                $statusCounts['to_camat']  = (clone $adminBaseCountQuery)->whereIn('status', [8, 11])->where('jenis_surat', 'sktm')->count();
+                $statusCounts['sktm_wait_sekcam'] = (clone $adminBaseCountQuery)
+                    ->where('jenis_surat', 'sktm')->where('status', 4)->count();
+                $statusCounts['to_admin_kecamatan'] = (clone $adminBaseCountQuery)
+                    ->where('jenis_surat', 'sktm')->where('status', 12)->count();
+                $statusCounts['to_sekcam'] = (clone $adminBaseCountQuery)
+                    ->where('jenis_surat', 'sktm')->where('status', 11)->count();
+                $statusCounts['to_camat'] = (clone $adminBaseCountQuery)
+                    ->where('jenis_surat', 'sktm')->where('status', 8)->count();
                 $statusCounts['manual_pending'] = $this->scopeSuratToCurrentUser(SuratPengajuan::query())->whereRaw($manualPendingWhere)->count();
                 $statusCounts['rejected']  = (clone $adminBaseCountQuery)->where('status', 6)->count();
                 $statusCounts['approved']  = (clone $adminBaseCountQuery)
@@ -192,8 +204,22 @@ class SuratAdminController extends Controller
                         $query->where('status', 3);
                         break;
 
+                    // SKTM sudah TTE Lurah, namun masih di meja Lurah menunggu
+                    // tombol naik ke Admin Kecamatan; tidak boleh dihitung di Sekcam.
+                    case 'sktm_wait_sekcam':
+                        $query->where('jenis_surat', 'sktm')->where('status', 4);
+                        break;
+
+                    case 'to_admin_kecamatan':
+                        $query->where('jenis_surat', 'sktm')->where('status', 12);
+                        break;
+
+                    case 'to_sekcam':
+                        $query->where('jenis_surat', 'sktm')->where('status', 11);
+                        break;
+
                     case 'to_camat':
-                        $query->where('jenis_surat', 'sktm')->whereIn('status', [8, 11]);
+                        $query->where('jenis_surat', 'sktm')->where('status', 8);
                         break;
 
                     case 'manual_pending':
@@ -201,6 +227,10 @@ class SuratAdminController extends Controller
                         break;
                 }
             }
+
+            // Cache nama pembuat catatan per request DataTables. Riwayat lama hanya
+            // menyimpan ID pengguna, sehingga nama diambil satu kali per ID.
+            $namaPembuatCatatanCache = [];
 
             return DataTables::of($query)
                 ->addIndexColumn()
@@ -214,7 +244,7 @@ class SuratAdminController extends Controller
                 })->editColumn('tgl_surat', function ($row) {
                     return Carbon::parse($row->tgl_surat)->isoFormat('D MMMM Y');
                 })
-                ->addColumn('action', function ($row) use ($user, $defaultRegistrasiKecamatan) {
+                ->addColumn('action', function ($row) use ($user, $defaultRegistrasiKecamatan, &$namaPembuatCatatanCache) {
                     $id         = $row->id;
                     $status     = $row->status;
                     $role       = $user->role_id;
@@ -241,18 +271,65 @@ class SuratAdminController extends Controller
                     }
 
                     $catatanTerakhir = $variableRow['catatan_penurunan_terakhir'] ?? null;
-                    // Tampilkan ikon catatan DALAM grup Action agar tidak mengambang di atas tombol lain.
-                    $catatanHtml = is_array($catatanTerakhir) && !empty($catatanTerakhir['catatan'])
-                        ? '<button type="button" class="btn btn-outline-warning btn-sm js-lihat-catatan" data-catatan="' . e((string) $catatanTerakhir['catatan']) . '" title="Lihat catatan penurunan" aria-label="Lihat catatan penurunan"><i class="ri-chat-1-line"></i></button>' : '';
+                    $riwayatCatatan = $variableRow['riwayat_penurunan'] ?? [];
+                    if (!is_array($riwayatCatatan)) { $riwayatCatatan = []; }
+                    // Kompatibilitas dengan data lama yang baru memiliki catatan terakhir.
+                    if (!$riwayatCatatan && is_array($catatanTerakhir) && filled($catatanTerakhir['catatan'] ?? null)) {
+                        $riwayatCatatan = [$catatanTerakhir];
+                    }
+                    $riwayatCatatan = array_values(array_filter($riwayatCatatan, 'is_array'));
+                    $canTeruskanCatatan = $this->canForwardPenurunanNoteWithoutAdding(
+                        (int) $role, (int) $status, $variableRow
+                    );
+                    // Riwayat audit tetap lengkap, tetapi icon hanya menghitung catatan revisi baru.
+                    // Event penerusan tanpa tambahan hanya mengubah alur/status, bukan revisi baru.
+                    $riwayatRevisiTampil = array_values(array_filter($riwayatCatatan, static function ($item) {
+                        $forwarded = in_array($item['diteruskan_tanpa_catatan'] ?? false, [true, 1, '1'], true);
+                        return !$forwarded && trim((string) ($item['catatan'] ?? '')) !== '';
+                    }));
+                    // Nama asli pembuat catatan diambil dari users.name, BUKAN
+                    // dari pejabat yang saat ini menjabat. Untuk catatan baru nama
+                    // sudah disimpan sebagai snapshot di dalam event.
+                    $idPetugasBelumDiCache = [];
+                    foreach ($riwayatRevisiTampil as $entriRevisi) {
+                        if (trim((string) ($entriRevisi['oleh_user_nama'] ?? '')) !== '') {
+                            continue;
+                        }
+                        $idPembuat = (int) ($entriRevisi['oleh_user_id'] ?? 0);
+                        if ($idPembuat > 0 && !array_key_exists($idPembuat, $namaPembuatCatatanCache)) {
+                            $idPetugasBelumDiCache[$idPembuat] = $idPembuat;
+                        }
+                    }
+                    if ($idPetugasBelumDiCache) {
+                        $namaDariUsers = User::query()
+                            ->whereIn('id', array_values($idPetugasBelumDiCache))
+                            ->pluck('name', 'id')->all();
+                        foreach ($idPetugasBelumDiCache as $idPembuat) {
+                            // Cache juga hasil kosong agar akun terhapus tidak dicari berulang.
+                            $namaPembuatCatatanCache[$idPembuat] = trim((string) ($namaDariUsers[$idPembuat] ?? ''));
+                        }
+                    }
+                    foreach ($riwayatRevisiTampil as &$entriRevisi) {
+                        $namaTercatat = trim((string) ($entriRevisi['oleh_user_nama'] ?? ''));
+                        if ($namaTercatat === '') {
+                            $namaTercatat = $namaPembuatCatatanCache[(int) ($entriRevisi['oleh_user_id'] ?? 0)] ?? '';
+                        }
+                        $entriRevisi['oleh_user_nama'] = $namaTercatat;
+                    }
+                    unset($entriRevisi);
+
+                    $catatanHtml = $riwayatRevisiTampil
+                        ? '<button type="button" class="btn btn-outline-warning btn-sm js-lihat-catatan" data-riwayat="' . e(json_encode($riwayatRevisiTampil, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" title="Lihat riwayat revisi (' . count($riwayatRevisiTampil) . ')" aria-label="Lihat riwayat revisi"><i class="ri-chat-1-line"></i></button>'
+                        : '';
                     if ($role == 1) {
-                        return view('includes.button-admin', compact('id', 'route', 'status', 'submitter_type', 'manual_signature', 'bukti_ttd_basah', 'catatanHtml', 'isRevisiBuktiSktm', 'buktiSudahDilengkapi'))->render();
+                        return view('includes.button-admin', compact('id', 'route', 'status', 'submitter_type', 'manual_signature', 'bukti_ttd_basah', 'catatanHtml', 'isRevisiBuktiSktm', 'buktiSudahDilengkapi', 'canTeruskanCatatan'))->render();
                     } elseif (in_array($role, [3, 5])) {
-                        return view('includes.button-kaopd', compact('id', 'status', 'nomorSurat', 'jenis', 'role', 'route', 'submitter_type', 'manual_signature', 'bukti_ttd_basah', 'isRevisiBuktiSktm', 'buktiSudahDilengkapi', 'catatanHtml'))->render();
+                        return view('includes.button-kaopd', compact('id', 'status', 'nomorSurat', 'jenis', 'role', 'route', 'submitter_type', 'manual_signature', 'bukti_ttd_basah', 'isRevisiBuktiSktm', 'buktiSudahDilengkapi', 'catatanHtml', 'canTeruskanCatatan'))->render();
                     } elseif ((int) $role === 10) {
                         $kodeJenisSurat = trim((string) ($row->kd_jenis_surat ?? '')) ?: 'SKTM';
-                        return view('includes.button-admin-kecamatan', compact('id', 'status', 'nomorSurat', 'jenis', 'role', 'route', 'submitter_type', 'manual_signature', 'bukti_ttd_basah', 'variableRow', 'defaultRegistrasiKecamatan', 'kodeJenisSurat', 'catatanHtml'))->render();
+                        return view('includes.button-admin-kecamatan', compact('id', 'status', 'nomorSurat', 'jenis', 'role', 'route', 'submitter_type', 'manual_signature', 'bukti_ttd_basah', 'variableRow', 'defaultRegistrasiKecamatan', 'kodeJenisSurat', 'catatanHtml', 'canTeruskanCatatan'))->render();
                     } else {
-                        return view('includes.button-verifikator', compact('id', 'status', 'nomorSurat', 'jenis', 'role', 'route', 'submitter_type', 'manual_signature', 'bukti_ttd_basah', 'alur_admin_kecamatan', 'isRevisiBuktiSktm', 'buktiSudahDilengkapi', 'catatanHtml'))->render();
+                        return view('includes.button-verifikator', compact('id', 'status', 'nomorSurat', 'jenis', 'role', 'route', 'submitter_type', 'manual_signature', 'bukti_ttd_basah', 'alur_admin_kecamatan', 'isRevisiBuktiSktm', 'buktiSudahDilengkapi', 'catatanHtml', 'canTeruskanCatatan'))->render();
                     }
                 })
                 ->rawColumns(['action', 'tipe'])
@@ -1946,15 +2023,6 @@ class SuratAdminController extends Controller
                     }
                 }
 
-                if (
-                    $surat->jenis_surat === 'suket'
-                    && in_array(strtolower(trim((string) $surat->peruntukan)), ['lainnya', 'lainya'], true)
-                ) {
-                    $peruntukan = $this->formatSuketLainnyaPeruntukan($surat->peruntukan, $variableData);
-                    $data['surat_peruntukan'] = $peruntukan;
-                    $data['peruntukan'] = $peruntukan;
-                }
-
                 if ($surat->jenis_surat === 'sktm') {
                     // Variable DOCX lama tidak boleh menimpa hasil teks Keperluan Lainnya.
                     $data['surat_peruntukan'] = $this->formatSktmPeruntukan($surat->peruntukan, $variableData);
@@ -2061,9 +2129,7 @@ class SuratAdminController extends Controller
 
         $boroSuffix = $surat->jenis_surat === 'skboro' ? '_BORO_PENGIKUT_TABLE_V5_SPACING_RELATION' : '';
         // Revisi placeholder TTE dan alamat RT/RW harus membatalkan cache PDF lama.
-        $suffix = ($manualSignature ? '_BASAH_ONLY_MENGETAHUI_V4_PEMOHON_FIX' : '') . $boroSuffix . '_TTE_RTRW_V2'
-            . ($surat->jenis_surat === 'sktm' ? '_SKTM_PERUNTUKAN_V3' : '')
-            . ($surat->jenis_surat === 'suket' ? '_SUKET_PERUNTUKAN_V1' : '');
+        $suffix = ($manualSignature ? '_BASAH_ONLY_MENGETAHUI_V4_PEMOHON_FIX' : '') . $boroSuffix . '_TTE_RTRW_V2' . ($surat->jenis_surat === 'sktm' ? '_SKTM_PERUNTUKAN_V3' : '');
         $outputPdf = hash('sha256', strtoupper($surat->jenis_surat) . '_' . $surat->id . $suffix);
         $pdfPath = $surat->jenis_surat === 'skboro'
             ? $this->generatePdfTable($data, $templateFile, $outputPdf)
@@ -2085,9 +2151,7 @@ class SuratAdminController extends Controller
                 }
 
                 $boroSuffix = $surat->jenis_surat === 'skboro' ? '_BORO_PENGIKUT_TABLE_V5_SPACING_RELATION' : '';
-                $suffix = $boroSuffix . '_TTE_RTRW_V2'
-                    . ($surat->jenis_surat === 'sktm' ? '_SKTM_PERUNTUKAN_V3' : '')
-                    . ($surat->jenis_surat === 'suket' ? '_SUKET_PERUNTUKAN_V1' : '');
+                $suffix = $boroSuffix . '_TTE_RTRW_V2' . ($surat->jenis_surat === 'sktm' ? '_SKTM_PERUNTUKAN_V3' : '');
                 $outputPdf = hash('sha256', strtoupper($surat->jenis_surat) . '_' . $surat->id . $suffix);
 
                 $candidates = [
@@ -3171,13 +3235,31 @@ class SuratAdminController extends Controller
         ]);
     }
 
+    /**
+     * Catatan dapat diteruskan tanpa ditulis ulang HANYA jika surat pada tahap ini
+     * memang baru diturunkan oleh atasan langsung, dengan alasan yang sudah tersimpan.
+     * Penurunan yang membuat revisi baru tetap mensyaratkan catatan sendiri.
+     */
+    private function canForwardPenurunanNoteWithoutAdding(int $role, int $status, array $variable): bool
+    {
+        $atasanYangDapatDiteruskan = [
+            4 => [2 => 3],  // Lurah -> Sekkel -> Admin Kelurahan
+            3 => [4 => 10], // Admin Kecamatan -> Lurah -> Sekkel
+            10 => [12 => 6],// Sekcam -> Admin Kecamatan -> Lurah
+            6 => [11 => 5], // Camat -> Sekcam -> Admin Kecamatan
+        ];
+        $expectedRole = $atasanYangDapatDiteruskan[$role][$status] ?? null;
+        $last = $variable['catatan_penurunan_terakhir'] ?? null;
+        return $expectedRole !== null && is_array($last)
+            && (int) ($last['oleh_role_id'] ?? 0) === $expectedRole
+            && (int) ($last['ke_status'] ?? -1) === $status
+            && trim((string) ($last['catatan'] ?? '')) !== '';
+    }
+
     public function turunkan(Request $request, $id)
     {
         $request->validate([
-            'komentar' => ['required', 'string', 'min:5', 'max:1500'],
-        ], [
-            'komentar.required' => 'Catatan penurunan surat wajib diisi.',
-            'komentar.min' => 'Catatan penurunan minimal 5 karakter.',
+            'komentar' => ['nullable', 'string', 'max:1500'],
         ]);
 
         return DB::transaction(function () use ($request, $id) {
@@ -3209,15 +3291,40 @@ class SuratAdminController extends Controller
             if ($next === null || ($current >= 8 && !$isSktm)) {
                 return response()->json(['status' => 'error', 'message' => 'Role tidak berwenang menurunkan surat pada tahap ini.'], 403);
             }
-            $note = trim((string) $request->input('komentar'));
+            $noteBaru = trim((string) $request->input('komentar'));
+            $bolehTeruskan = $this->canForwardPenurunanNoteWithoutAdding($role, $current, $variable);
+            if ($noteBaru === '' && !$bolehTeruskan) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Catatan penurunan wajib diisi minimal 5 karakter untuk revisi baru.',
+                ], 422);
+            }
+            if ($noteBaru !== '' && mb_strlen($noteBaru) < 5) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Catatan baru minimal 5 karakter, atau kosongkan jika hanya meneruskan revisi atasan.',
+                ], 422);
+            }
+            $last = $variable['catatan_penurunan_terakhir'] ?? [];
+            $diteruskanTanpaTambahan = $noteBaru === '' && $bolehTeruskan;
+            // Catatan pada event terakhir tetap berisi alasan aslinya agar indikator
+            // notifikasi status dan pembacaan data lama tetap berfungsi.
+            $note = $diteruskanTanpaTambahan ? trim((string) ($last['catatan'] ?? '')) : $noteBaru;
             $history = $variable['riwayat_penurunan'] ?? [];
             if (!is_array($history)) { $history = []; }
             $event = [
                 'oleh_user_id' => (int) $request->user()->id,
+                // Simpan nama saat catatan dibuat, agar histori tidak berubah ketika
+                // nama pengguna diperbarui atau akunnya dinonaktifkan.
+                'oleh_user_nama' => trim((string) ($request->user()->name ?? '')),
                 'oleh_role_id' => $role,
                 'dari_status' => $current,
                 'ke_status' => $next,
                 'catatan' => $note,
+                'diteruskan_tanpa_catatan' => $diteruskanTanpaTambahan,
+                'asal_role_id' => $diteruskanTanpaTambahan
+                    ? (int) ($last['asal_role_id'] ?? $last['oleh_role_id'] ?? $role)
+                    : $role,
                 'waktu' => now('Asia/Jakarta')->toDateTimeString(),
             ];
             $history[] = $event;
@@ -3245,7 +3352,7 @@ class SuratAdminController extends Controller
             ]);
             return response()->json([
                 'status' => 'success',
-                'message' => 'Surat berhasil diturunkan dengan catatan perbaikan.',
+                'message' => $diteruskanTanpaTambahan ? 'Surat berhasil diteruskan dengan catatan revisi atasan sebelumnya.' : 'Surat berhasil diturunkan dengan catatan perbaikan.',
                 'data' => ['id' => $surat->id, 'status' => $next, 'catatan' => $note],
             ]);
         });

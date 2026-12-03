@@ -18,14 +18,14 @@
         @if ($roleValue === 3)
             {{-- Lurah: sebelum TTE tetap proses lama, boleh TTE dan boleh turunkan ke Sekkel. --}}
             @if ($statusValue === 3)
-                <button class="js-surat-action btn btn-danger btn-sm" data-url="{{ route(str_replace('.edit', '.turunkan', $route), $id) }}" data-action="turunkan" data-method="POST" data-confirm="Turunkan surat ini kembali ke Sekkel?" data-success="Surat berhasil diturunkan ke Sekkel." title="Turunkan"><i class="ri-arrow-down-double-line"></i></button>
+                <button class="js-surat-action btn btn-danger btn-sm" data-url="{{ route(str_replace('.edit', '.turunkan', $route), $id) }}" data-action="turunkan" data-catatan-opsional="{{ !empty($canTeruskanCatatan) ? '1' : '0' }}" data-method="POST" data-confirm="Turunkan surat ini kembali ke Sekkel?" data-success="Surat berhasil diturunkan ke Sekkel." title="Turunkan"><i class="ri-arrow-down-double-line"></i></button>
                 <x-btnsign><x-slot:id>{{ $id }}</x-slot:id><x-slot:nomorSurat>{{ $nomorSurat }}</x-slot:nomorSurat><x-slot:status>{{ $status }}</x-slot:status><x-slot:jenis>{{ $jenis }}</x-slot:jenis><x-slot:role>{{ $role }}</x-slot:role></x-btnsign>
             @endif
 
             {{-- Khusus SKTM: setelah TTE Lurah berhasil, jangan tampilkan Turunkan/Cetak. Wajib tampil Naikkan ke Admin Kecamatan. --}}
             @if ($isSktm && $statusValue === 4)
                 @if (!empty($isRevisiBuktiSktm))
-                    <button class="js-surat-action btn btn-danger btn-sm" data-url="{{ route(str_replace('.edit', '.turunkan', $route), $id) }}" data-action="turunkan" data-method="POST" data-confirm="Turunkan SKTM ke Sekkel agar diteruskan ke Admin Kelurahan untuk melengkapi bukti?" data-success="SKTM diteruskan ke Sekkel dengan catatan." title="Turunkan ke Sekkel untuk revisi bukti"><i class="ri-arrow-down-double-line"></i></button>
+                    <button class="js-surat-action btn btn-danger btn-sm" data-url="{{ route(str_replace('.edit', '.turunkan', $route), $id) }}" data-action="turunkan" data-catatan-opsional="{{ !empty($canTeruskanCatatan) ? '1' : '0' }}" data-method="POST" data-confirm="Turunkan SKTM ke Sekkel agar diteruskan ke Admin Kelurahan untuk melengkapi bukti?" data-success="SKTM diteruskan ke Sekkel dengan catatan." title="Turunkan ke Sekkel untuk revisi bukti"><i class="ri-arrow-down-double-line"></i></button>
                 @endif
                 @if (empty($isRevisiBuktiSktm) || !empty($buktiSudahDilengkapi))
                     <button type="button"
@@ -41,7 +41,7 @@
 
         @if ($roleValue === 5)
             @if ($isSktm && $statusValue === 8)
-                <button class="js-surat-action btn btn-danger btn-sm" data-url="{{ route(str_replace('.edit', '.turunkan', $route), $id) }}" data-action="turunkan" data-method="POST" data-confirm="Turunkan SKTM ini kembali ke Sekcam?" data-success="SKTM berhasil diturunkan ke Sekretaris Camat." title="Turunkan"><i class="ri-arrow-down-double-line"></i></button>
+                <button class="js-surat-action btn btn-danger btn-sm" data-url="{{ route(str_replace('.edit', '.turunkan', $route), $id) }}" data-action="turunkan" data-catatan-opsional="{{ !empty($canTeruskanCatatan) ? '1' : '0' }}" data-method="POST" data-confirm="Turunkan SKTM ini kembali ke Sekcam?" data-success="SKTM berhasil diturunkan ke Sekretaris Camat." title="Turunkan"><i class="ri-arrow-down-double-line"></i></button>
                 <x-btnsign><x-slot:id>{{ $id }}</x-slot:id><x-slot:nomorSurat>{{ $nomorSurat }}</x-slot:nomorSurat><x-slot:status>{{ $status }}</x-slot:status><x-slot:jenis>{{ $jenis }}</x-slot:jenis><x-slot:role>{{ $role }}</x-slot:role></x-btnsign>
             @endif
         @endif

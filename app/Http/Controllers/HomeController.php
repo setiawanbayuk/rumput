@@ -755,9 +755,11 @@ class HomeController extends Controller
         $status = (int) ($row->status ?? data_get($row, 'raw.status', 0));
         $jenis = strtolower((string) ($row->jenis ?? data_get($row, 'raw.jenis_surat', '')));
 
-        // Status 4 untuk SKTM berarti TTE Lurah selesai, tetapi belum final karena masih wajib Camat.
+        // Status 4 untuk SKTM masih berada di meja LURAH (PDF Lurah sudah TTE),
+        // menunggu diteruskan ke Admin Kecamatan. Jangan dihitung di Sekcam.
+        // Bucket virtual 13 hanya untuk grafik; status database tetap 4.
         if ($jenis === 'sktm' && $status === 4) {
-            return 11;
+            return 13;
         }
 
         return $status;
@@ -780,17 +782,18 @@ class HomeController extends Controller
         // - Sudah Upload Bukti dihitung sebagai Selesai.
         $statusLabel = [
             0 => 'Diajukan',
-            1 => 'Diproses',
-            2 => 'Dinaikkan ke Sekkel',
-            3 => 'Dinaikkan ke Lurah',
+            1 => 'Di Admin Kelurahan',
+            2 => 'Di Sekkel',
+            3 => 'Di Lurah',
             4 => 'Selesai',
             5 => 'Dinilai',
             6 => 'Ditolak',
             7 => 'Dihapus Warga',
-            8 => 'Dinaikkan ke Camat (SKTM)',
+            8 => 'Di Camat (SKTM)',
             9 => 'Selesai (SKTM)',
-            11 => 'Dinaikkan ke Sekcam (SKTM)',
-            12 => 'Proses Admin Kecamatan (SKTM)',
+            11 => 'Di Sekcam (SKTM)',
+            12 => 'Di Admin Kecamatan (SKTM)',
+            13 => 'Di Lurah - TTE Selesai (SKTM)', // Virtual, asal status 4
         ];
 
         // ============================
