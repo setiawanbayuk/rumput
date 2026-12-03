@@ -52,21 +52,33 @@ trait GeneratePDF
     {
         $selected = trim((string) ($peruntukan ?? ''));
         $isLainnya = in_array(strtolower($selected), ['lainnya', 'lainya'], true);
-        $tujuan = $isLainnya
-            ? trim((string) ($variableData['keperluan_lainnya'] ?? ''))
-            : $selected;
+        $tujuan = $selected;
 
-        // Data lama dapat menyimpan teks akhir di variable.surat_peruntukan.
-        // Abaikan label dropdown agar tidak kembali mencetak "Lainnya".
-        if ($isLainnya && $tujuan === '') {
-            $tersimpan = trim((string) ($variableData['surat_peruntukan'] ?? ''));
-            if ($tersimpan !== '' && !in_array(strtolower($tersimpan), ['lainnya', 'lainya', 'pengajuan lainnya', 'pengajuan lainya'], true)) {
-                $tujuan = $tersimpan;
+        if ($isLainnya) {
+            // Pada form Admin, tujuan bebas (mis. Beasiswa) disimpan ke
+            // keperluan_lainnya DAN surat_catatan. Data lama/mobile juga bisa
+            // menyimpan nilai final di surat_peruntukan/keperluan.
+            // Jangan memakai label dropdown "Lainnya" sebagai tujuan PDF.
+            $tujuan = '';
+            foreach (['keperluan_lainnya', 'surat_peruntukan', 'surat_catatan', 'keperluan', 'surat_keperluan'] as $key) {
+                $value = $variableData[$key] ?? null;
+                if (!is_scalar($value)) {
+                    continue;
+                }
+                $candidate = trim((string) $value);
+                if ($candidate === '' || $candidate === '-' || in_array(strtolower($candidate), [
+                    'lainnya', 'lainya', 'pengajuan lainnya', 'pengajuan lainya',
+                ], true)) {
+                    continue;
+                }
+                $tujuan = $candidate;
+                break;
             }
         }
 
         if ($tujuan === '') {
-            // Jangan menebak isi keperluan yang tidak tersimpan.
+            // Jangan menebak keperluan jika belum tersimpan. TTE Lurah akan
+            // menolak nilai ini sebelum PDF ditandatangani (lihat EsignController).
             return $isLainnya ? 'Lainnya' : '';
         }
 

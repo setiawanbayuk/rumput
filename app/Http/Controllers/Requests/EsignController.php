@@ -1043,6 +1043,40 @@ class EsignController extends Controller
         }
     }
 
+    /**
+     * Metadata tujuan untuk surat selain SKTM. Logika teks ini mengikuti
+     * buildAutoSuratMeta() pada SuratAdminController (Preview sebelum TTE).
+     * SKTM tetap memakai formatSktmPeruntukan() yang sudah berjalan.
+     */
+    protected function buildNonSktmPeruntukanMeta(?string $peruntukan, array $variableData): array
+    {
+        $peruntukanNorm = strtolower(trim((string) $peruntukan));
+        $peruntukanNorm = preg_replace('/\s+/', ' ', $peruntukanNorm);
+        $keperluanLainnya = trim((string) ($variableData['keperluan_lainnya'] ?? ''));
+
+        switch ($peruntukanNorm) {
+            case 'menikah':
+                return ['kategori' => 'Surat Belum Menikah', 'catatan' => '-', 'untuk' => 'Pengajuan Menikah'];
+            case 'rumah':
+                return ['kategori' => 'Surat Belum Memiliki Rumah', 'catatan' => '-', 'untuk' => 'Pengajuan Rumah'];
+            case 'kendaraan':
+                return ['kategori' => 'Surat Pengambilan Kendaraan', 'catatan' => '-', 'untuk' => 'Pengajuan Kendaraan'];
+            case 'lainnya':
+                return [
+                    'kategori' => 'Lainnya',
+                    'catatan' => $keperluanLainnya !== '' ? $keperluanLainnya : '-',
+                    'untuk' => $keperluanLainnya !== '' ? 'Pengajuan ' . ucwords($keperluanLainnya) : 'Pengajuan Lainnya',
+                ];
+            default:
+                $label = $peruntukanNorm !== '' ? ucwords($peruntukanNorm) : '';
+                return [
+                    'kategori' => $label !== '' ? 'Lainnya' : '-',
+                    'catatan' => '-',
+                    'untuk' => $label !== '' ? 'Pengajuan ' . $label : '',
+                ];
+        }
+    }
+
     protected function buildPdfDataUniversal(SuratPengajuan $surat, ?int $tteRole = null): array
     {
         $resident = Resident::where('nik', $surat->nik)->first();
@@ -1115,10 +1149,40 @@ class EsignController extends Controller
         }
 
 
+        // Preview surat non-SKTM sudah menggunakan buildAutoSuratMeta(), tetapi
+        // sebelumnya PDF yang disiapkan untuk TTE Lurah memakai peruntukan mentah
+        // (contoh: "lainnya"). Akibatnya hasil Download di Beranda berbeda.
+        // Betulkan hanya payload pembentukan PDF SEBELUM TTE; berkas TTE final
+        // tidak pernah dimodifikasi atau digenerate ulang oleh Download.
+        if (strtolower((string) $surat->jenis_surat) !== 'sktm') {
+            $autoMeta = $this->buildNonSktmPeruntukanMeta($surat->peruntukan, $variableData);
+            $explicit = trim((string) ($variableData['surat_peruntukan'] ?? ''));
+            $normalizedExplicit = strtolower($explicit);
+            $normalizedRaw = strtolower(trim((string) ($surat->peruntukan ?? '')));
+
+            // Jika ada nilai peruntukan khusus yang sudah disimpan dengan benar,
+            // pertahankan. Hanya ganti nilai kosong atau label mentah "lainnya".
+            if ($explicit === '' || $normalizedExplicit === $normalizedRaw
+                || in_array($normalizedExplicit, ['lainnya', 'lainya', 'pengajuan lainnya'], true)) {
+                $data['surat_peruntukan'] = $autoMeta['untuk'];
+            }
+            $data['surat_kategori'] = $variableData['surat_kategori'] ?? $autoMeta['kategori'];
+            $data['surat_catatan'] = $variableData['surat_catatan'] ?? $autoMeta['catatan'];
+        }
+
         if (strtolower((string) $surat->jenis_surat) === 'sktm') {
             // SKTM sekolah/perorangan: sumber keperluan Lainnya adalah input
             // keperluan_lainnya, bukan label pilihan di surat_pengajuans.peruntukan.
             $data['surat_peruntukan'] = $this->formatSktmPeruntukan($surat->peruntukan, $variableData);
+            // Alias untuk template SKTM custom yang memakai ${peruntukan}.
+            $data['peruntukan'] = $data['surat_peruntukan'];
+            // Field kategori SKTM berasal dari input manual, tidak boleh ditimpa
+            // kategori otomatis (mis. "Lainnya") yang dihitung dari peruntukan.
+            $kategoriManual = trim((string) ($variableData['kategori'] ?? ''));
+            if ($kategoriManual !== '') {
+                $data['surat_kategori'] = $kategoriManual;
+                $data['kategori'] = $kategoriManual;
+            }
 
             $takeSktmValue = function (string $key, string $fallbackKey = null) use ($variableData, $surat) {
                 $fallbackKey = $fallbackKey ?: $key;
@@ -1307,6 +1371,17 @@ class EsignController extends Controller
                     $this->assertTteCoordinateMarkersInPdf($pdfPath, ['tte_camat']);
                 } else {
                     $data = $this->buildPdfDataUniversal($suratPengajuan, $role);
+                    // Jangan menerbitkan TTE yang sah pada dokumen SKTM dengan
+                    // tujuan "Lainnya" padahal detail tujuannya hilang.
+                    if (strtolower((string) $suratPengajuan->jenis_surat) === 'sktm'
+                        && in_array(strtolower(trim((string) $suratPengajuan->peruntukan)), ['lainnya', 'lainya'], true)
+                        && trim((string) ($data['surat_peruntukan'] ?? '')) === 'Lainnya') {
+                        throw new \RuntimeException(
+                            'Tujuan SKTM (Keperluan Lainnya) belum tersimpan. '
+                            .'Lengkapi tujuan pengajuan pada data surat sebelum melakukan TTE Lurah.'
+                        );
+                    }
+
                     $data['__tte_coordinate_markers'] = ['tte_lurah'];
                     if (strtolower((string) $suratPengajuan->jenis_surat) === 'sktm') {
                         $data['__tte_coordinate_markers'][] = 'tte_camat';

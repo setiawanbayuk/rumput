@@ -572,8 +572,16 @@ document.addEventListener('DOMContentLoaded', function () {
         const sekolah = document.getElementById('field-sktm-sekolah');
         const perorangan = document.getElementById('field-sktm-perorangan');
         if (!sekolah || !perorangan) return;
-        sekolah.style.display = selected === 'sekolah' ? 'block' : 'none';
-        perorangan.style.display = selected === 'sekolah' ? 'none' : 'block';
+        const isSekolah = selected === 'sekolah';
+        sekolah.style.display = isSekolah ? 'block' : 'none';
+        perorangan.style.display = isSekolah ? 'none' : 'block';
+        // Jangan kirim field SKTM yang tersembunyi; khususnya kategori dan keterangan.
+        sekolah.querySelectorAll('input, select, textarea').forEach(function (el) {
+            el.disabled = !isSekolah;
+        });
+        perorangan.querySelectorAll('input, select, textarea').forEach(function (el) {
+            el.disabled = isSekolah;
+        });
     }
 
     document.querySelectorAll('input[name="register_as"]').forEach(function(el){

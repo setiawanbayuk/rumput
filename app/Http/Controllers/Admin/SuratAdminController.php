@@ -1148,6 +1148,8 @@ class SuratAdminController extends Controller
 						if ($request->jenis_surat === 'sktm') {
 						$registerAs = strtolower(trim((string) $request->register_as));
 						$variableData['register_as'] = $registerAs;
+                        // SKTM: kategori manual wajib menjadi sumber placeholder surat_kategori.
+                        $variableData['surat_kategori'] = trim((string) $request->kategori);
 					
 						if ($registerAs !== 'sekolah') {
 							unset(
@@ -1667,7 +1669,9 @@ class SuratAdminController extends Controller
                     }
 
                     $autoMeta = $this->buildAutoSuratMeta($request->peruntukan, $request->keperluan_lainnya);
-                    $variableData['surat_kategori'] = $autoMeta['kategori'];
+                    $variableData['surat_kategori'] = $request->jenis_surat === 'sktm'
+                        ? trim((string) $request->kategori)
+                        : $autoMeta['kategori'];
                     $variableData['surat_catatan'] = $autoMeta['catatan'];
                     if (!empty($request->keperluan_lainnya)) {
                         $variableData['keperluan_lainnya'] = trim((string) $request->keperluan_lainnya);
@@ -1690,6 +1694,8 @@ class SuratAdminController extends Controller
                     if ($request->jenis_surat === 'sktm') {
                         $registerAs = strtolower(trim((string) $request->register_as));
                         $variableData['register_as'] = $registerAs;
+                        // SKTM: kategori manual wajib menjadi sumber placeholder surat_kategori.
+                        $variableData['surat_kategori'] = trim((string) $request->kategori);
 
                         if ($registerAs !== 'sekolah') {
                             unset(
@@ -1943,6 +1949,14 @@ class SuratAdminController extends Controller
                 if ($surat->jenis_surat === 'sktm') {
                     // Variable DOCX lama tidak boleh menimpa hasil teks Keperluan Lainnya.
                     $data['surat_peruntukan'] = $this->formatSktmPeruntukan($surat->peruntukan, $variableData);
+                    // Samakan nilai pada template SKTM custom yang memakai ${peruntukan}.
+                    $data['peruntukan'] = $data['surat_peruntukan'];
+                    // Kategori SKTM adalah field mandiri, bukan turunan peruntukan.
+                    $kategoriManual = trim((string) ($variableData['kategori'] ?? ''));
+                    if ($kategoriManual !== '') {
+                        $data['surat_kategori'] = $kategoriManual;
+                        $data['kategori'] = $kategoriManual;
+                    }
                     $data['surat_kepada'] = $surat->kepada ?? ($variableData['kepada'] ?? '');
                     $data['surat_kepada_tempat_lhr'] = $variableData['kepada_tempat_lhr'] ?? '';
                     $data['surat_kepada_tgl_lhr'] = $variableData['kepada_tgl_lhr'] ?? '';
