@@ -3108,12 +3108,18 @@ class SuratAdminController extends Controller
                 // Ini hanya menghapus run tanda tangan bawah: "LURAH ${skpd_kel}".
                 $documentXml = $this->removeTextRunAndOptionalFollowingComma($documentXml, 'LURAH ${skpd_kel}');
 
-                // Hapus identitas tanda tangan bawah saja dengan mengambil kemunculan terakhir.
-                // Kemunculan pertama ${skpd_kepala}/${skpd_jabatan} pada badan surat tetap dipertahankan.
+                // Hapus identitas tanda tangan bawah tanpa menyentuh data pejabat di badan surat.
+                // Banyak template hanya memakai ${skpd_kepala} SEKALI untuk nama Lurah di
+                // kalimat "Yang bertanda tangan di bawah ini". Menghapus kemunculan terakhir
+                // tanpa pemeriksaan akan mengosongkan satu-satunya nama Lurah saat TTD Basah.
+                // Jika ada dua atau lebih placeholder, hapus hanya duplikat terakhir
+                // (identitas penanda tangan di bawah); sisanya tetap untuk isi surat.
                 $documentXml = $this->replaceLastTextOccurrence($documentXml, 'NIP. ${skpd_nip_kepala}', '');
                 $documentXml = $this->replaceLastTextOccurrence($documentXml, 'NIP.${skpd_nip_kepala}', '');
                 $documentXml = $this->replaceLastTextOccurrence($documentXml, '${skpd_nip_kepala}', '');
-                $documentXml = $this->replaceLastTextOccurrence($documentXml, '${skpd_kepala}', '');
+                if (substr_count($documentXml, '${skpd_kepala}') > 1) {
+                    $documentXml = $this->replaceLastTextOccurrence($documentXml, '${skpd_kepala}', '');
+                }
 
                 // SKTM/area Camat: setelah "Mengetahui," tidak boleh menyisakan CAMAT/MOJOROTO/NIP.
                 // ${skpd_kec} di header tetap aman karena yang dihapus hanya kemunculan terakhir
