@@ -102,16 +102,26 @@ class SuratAdminController extends Controller
 
         // Jumlah surat yang sedang berada di tangan petugas untuk perbaikan.
         // Catatan lama tetap disimpan, tetapi tidak lagi dihitung setelah surat dinaikkan.
-        $countReturnedForUser = function () use ($roleId): int {
+        $countReturnedForUser = function () use ($roleId, $manualSignatureWhere): int {
             $waitingStatus = match ($roleId) {
                 1 => [0, 1], 4 => [2], 3 => [4], 10 => [12], 6 => [11],
                 default => [],
             };
             if (!$waitingStatus) { return 0; }
-            return $this->scopeSuratToCurrentUser(SuratPengajuan::query())
+
+            $query = $this->scopeSuratToCurrentUser(SuratPengajuan::query())
                 ->whereIn('status', $waitingStatus)
-                ->whereRaw("variable IS NOT NULL AND JSON_VALID(variable) AND CAST(JSON_UNQUOTE(JSON_EXTRACT(variable, '$.catatan_penurunan_terakhir.ke_status')) AS UNSIGNED) = status")
-                ->count();
+                ->whereRaw("variable IS NOT NULL AND JSON_VALID(variable) AND CAST(JSON_UNQUOTE(JSON_EXTRACT(variable, '$.catatan_penurunan_terakhir.ke_status')) AS UNSIGNED) = status");
+
+            // Setelah Pelayanan memilih TTD Basah, surat berpindah ke antrean
+            // 'TTD Basah Belum Upload Bukti'. Status pengajuan bisa masih 1,
+            // sehingga tanpa pengecualian ini catatan revisi lama terus terhitung.
+            // Jangan hapus catatan/riwayat: histori revisi harus tetap tersedia.
+            if ($roleId === 1) {
+                $query->whereRaw("NOT ($manualSignatureWhere)");
+            }
+
+            return $query->count();
         };
 
         if (request()->ajax() && request()->boolean('notif_counts')) {
