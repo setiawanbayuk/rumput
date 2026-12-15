@@ -339,6 +339,9 @@ Route::middleware(['auth', 'role:1'])->prefix('admin/esuket-push')->name('admin.
 });
 
 Route::middleware(['auth'])->prefix('tools')->name('tools.')->group(function () {
+    // Arsip historis lintas database; otorisasi wilayah divalidasi ulang di controller.
+    Route::get('/surat-lama', [\App\Http\Controllers\Tools\SuratLamaController::class, 'index'])->name('surat-lama.index');
+    Route::get('/surat-lama/{jenis}/{id}', [\App\Http\Controllers\Tools\SuratLamaController::class, 'show'])->name('surat-lama.show')->whereNumber('id');
     Route::get('/rekap', [ToolsController::class, 'rekap'])->name('rekap');
     Route::get('/rekap/export', [ToolsController::class, 'exportRekap'])->name('rekap.export');
     Route::get('/rating', [ToolsController::class, 'rating'])->name('rating');

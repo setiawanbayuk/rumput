@@ -334,12 +334,12 @@
 
                         {{-- SECTION: PENGATURAN / TOOLS --}}
                         <li class="sidebar-item">
-                            <a href="#" class="sidebar-link has-dropdown {{ request()->routeIs('docs.surat.*') ? '' : 'collapsed' }}" data-bs-toggle="collapse"
-                                data-bs-target="#tools" aria-expanded="{{ request()->routeIs('docs.surat.*') ? 'true' : 'false' }}" aria-controls="tools">
+                            <a href="#" class="sidebar-link has-dropdown {{ (request()->routeIs('docs.surat.*') || request()->routeIs('tools.surat-lama.*')) ? '' : 'collapsed' }}" data-bs-toggle="collapse"
+                                data-bs-target="#tools" aria-expanded="{{ (request()->routeIs('docs.surat.*') || request()->routeIs('tools.surat-lama.*')) ? 'true' : 'false' }}" aria-controls="tools">
                                 <i class="ri-tools-fill"></i>
                                 <span class="sidebar-text">Tools</span>
                             </a>
-                            <ul id="tools" class="sidebar-dropdown list-unstyled collapse {{ request()->routeIs('docs.surat.*') ? 'show' : '' }}"
+                            <ul id="tools" class="sidebar-dropdown list-unstyled collapse {{ (request()->routeIs('docs.surat.*') || request()->routeIs('tools.surat-lama.*')) ? 'show' : '' }}"
                                 data-bs-parent="#sidebar">
                                 <li class="sidebar-item">
                                     <a href="{{ route('docs.surat.index') }}" class="sidebar-link {{ request()->routeIs('docs.surat.*') ? 'active' : '' }}">
@@ -353,6 +353,14 @@
                                         <span class="sidebar-text">Profil</span>
                                     </a>
                                 </li>
+                                @if (in_array((int) auth()->user()->role_id, [1, 3, 4, 5, 6, 7, 9, 10], true))
+                                    <li class="sidebar-item">
+                                        <a href="{{ route('tools.surat-lama.index') }}" class="sidebar-link {{ request()->routeIs('tools.surat-lama.*') ? 'active' : '' }}">
+                                            <i class="ri-archive-drawer-line"></i>
+                                            <span class="sidebar-text">Surat Lama</span>
+                                        </a>
+                                    </li>
+                                @endif
                                 @if (auth()->user()->role_id != 2)
                                     <li class="sidebar-item">
                                         <a href="{{ route('tools.rekap') }}" class="sidebar-link">
@@ -374,14 +382,6 @@
                                             <span class="sidebar-text">Profil Instansi</span>
                                         </a>
                                     </li>
-                                    @if ((int) auth()->user()->role_id === 10)
-                                        <li class="sidebar-item">
-                                            <a href="{{ route('admin.manajemen-kecamatan.index') }}" class="sidebar-link">
-                                                <i class="ri-user-settings-line"></i>
-                                                <span class="sidebar-text">Manajemen Kecamatan</span>
-                                            </a>
-                                        </li>
-                                    @endif
                                     @if (auth()->user()->role_id == 1)
                                         <li class="sidebar-item">
                                             <a href="{{ route('admin.manajemen-warga.index') }}" class="sidebar-link">
